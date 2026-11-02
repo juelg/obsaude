@@ -84,3 +84,86 @@ export class ConfirmModal extends Modal {
     this.contentEl.empty();
   }
 }
+
+export interface AskTarget {
+  /** Session id, or null to start a new session. */
+  sessionId: string | null;
+  newName: string;
+  question: string;
+}
+
+export interface AskOption {
+  id: string;
+  label: string;
+}
+
+/** Ask a question about a note selection and choose which session receives it. */
+export class AskSelectionModal extends Modal {
+  private question = "";
+  private target: string;
+  private newName = "";
+
+  constructor(
+    app: App,
+    private selection: string,
+    private notePath: string,
+    private options: AskOption[],
+    defaultTarget: string | null,
+    private onSubmit: (t: AskTarget) => void,
+  ) {
+    super(app);
+    this.target = defaultTarget && options.some((o) => o.id === defaultTarget) ? defaultTarget : options[0]?.id ?? "__new__";
+  }
+
+  onOpen() {
+    this.setTitle("Ask Claude about selection");
+    const { contentEl } = this;
+    contentEl.addClass("obsaude-ask");
+    contentEl.createDiv({ cls: "obsaude-ask-note", text: this.notePath });
+    const quote = contentEl.createEl("blockquote", { cls: "obsaude-ask-quote" });
+    quote.setText(this.selection.length > 600 ? this.selection.slice(0, 600) + "…" : this.selection);
+
+    const submit = () => {
+      if (!this.question.trim()) return;
+      this.close();
+      this.onSubmit({
+        sessionId: this.target === "__new__" ? null : this.target,
+        newName: this.newName,
+        question: this.question,
+      });
+    };
+
+    const ta = contentEl.createEl("textarea", {
+      cls: "obsaude-ask-input",
+      attr: { rows: "4", placeholder: "Ask or request a change…  (Ctrl/Cmd+Enter to send)" },
+    });
+    ta.addEventListener("input", () => (this.question = ta.value));
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    setTimeout(() => ta.focus(), 0);
+
+    let nameSetting: Setting | null = null;
+    new Setting(contentEl).setName("Send to").addDropdown((d) => {
+      for (const o of this.options) d.addOption(o.id, o.label);
+      d.addOption("__new__", "+ New session");
+      d.setValue(this.target).onChange((v) => {
+        this.target = v;
+        nameSetting?.settingEl.toggle(v === "__new__");
+      });
+    });
+    nameSetting = new Setting(contentEl).setName("New session name").addText((t) =>
+      t.setPlaceholder("optional").onChange((v) => (this.newName = v)),
+    );
+    nameSetting.settingEl.toggle(this.target === "__new__");
+
+    new Setting(contentEl).addButton((b) => b.setButtonText("Send").setCta().onClick(submit));
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}

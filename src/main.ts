@@ -1,6 +1,7 @@
-import { FileSystemAdapter, normalizePath, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Editor, FileSystemAdapter, normalizePath, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { formatDate, safeFileName, transcriptToMarkdown } from "./archive";
-import { ConfirmModal, NewSessionModal } from "./modals";
+import { AskSelectionModal, ConfirmModal, NewSessionModal } from "./modals";
+import { formatSelectionRequest } from "./prompt";
 import { SessionManager, SessionRecord } from "./sessions";
 import { DEFAULT_SETTINGS, ObsaudeSettings, ObsaudeSettingTab } from "./settings";
 import { loadTranscript } from "./transcript";
@@ -16,6 +17,8 @@ export default class ObsaudePlugin extends Plugin {
   settings: ObsaudeSettings = { ...DEFAULT_SETTINGS };
   sessions!: SessionManager;
   vaultPath = "";
+  /** Session that last received a selection question (default target next time). */
+  private lastAskTarget: string | null = null;
 
   async onload() {
     const adapter = this.app.vault.adapter;
@@ -59,6 +62,28 @@ export default class ObsaudePlugin extends Plugin {
       },
     });
     this.addCommand({
+      id: "ask-selection",
+      name: "Ask Claude about selection",
+      editorCheckCallback: (checking, editor, ctx) => {
+        if (!editor.somethingSelected() || !ctx.file) return false;
+        if (!checking) this.askAboutSelection(editor, ctx.file);
+        return true;
+      },
+    });
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor, info) => {
+        if (!editor.somethingSelected() || !info.file) return;
+        const file = info.file;
+        menu.addItem((item) =>
+          item
+            .setTitle("Ask Claude about selection")
+            .setIcon("bot")
+            .setSection("selection")
+            .onClick(() => this.askAboutSelection(editor, file)),
+        );
+      }),
+    );
+    this.addCommand({
       id: "archive-session",
       name: "Close and archive a Claude session",
       callback: () => {
@@ -80,6 +105,35 @@ export default class ObsaudePlugin extends Plugin {
 
   async saveSettings() {
     await this.persist();
+  }
+
+  /** Open the "ask about selection" dialog and route the request to a session. */
+  askAboutSelection(editor: Editor, file: TFile) {
+    const selection = editor.getSelection();
+    const from = editor.getCursor("from").line + 1;
+    const to = editor.getCursor("to").line + 1;
+    const options = this.sessions.active.map((s) => ({
+      id: s.id,
+      label: `${this.sessions.isAlive(s) ? "●" : "○"} ${s.name}${s.title && s.title !== s.name ? ` — ${s.title}` : ""}`,
+    }));
+    const viewTarget = this.app.workspace.getLeavesOfType(CHAT_VIEW).map((l) => (l.view as ChatView).sessionId).find(Boolean) ?? null;
+    new AskSelectionModal(this.app, selection, file.path, options, this.lastAskTarget ?? viewTarget, async (t) => {
+      const message = formatSelectionRequest({ notePath: file.path, selection, fromLine: from, toLine: to }, t.question);
+      if (t.sessionId === null) {
+        const name = t.newName.trim() || `About ${file.basename}`;
+        const rec = await this.createSession(name, message);
+        if (!rec) return;
+        this.lastAskTarget = rec.id;
+        await this.openChat(rec);
+        return;
+      }
+      const rec = this.sessions.get(t.sessionId);
+      if (!rec) return;
+      this.lastAskTarget = rec.id;
+      const view = await this.openChat(rec);
+      if (view) await view.send(message);
+      else await this.sessions.send(rec, message);
+    }).open();
   }
 
   async openSessions() {
