@@ -106,7 +106,8 @@ export class AskSelectionModal extends Modal {
 
   constructor(
     app: App,
-    private selection: string,
+    // Not named `selection`: Modal.open() overwrites that field with the DOM selection.
+    private selectedText: string,
     private notePath: string,
     private options: AskOption[],
     defaultTarget: string | null,
@@ -122,7 +123,7 @@ export class AskSelectionModal extends Modal {
     contentEl.addClass("obsaude-ask");
     contentEl.createDiv({ cls: "obsaude-ask-note", text: this.notePath });
     const quote = contentEl.createEl("blockquote", { cls: "obsaude-ask-quote" });
-    quote.setText(this.selection.length > 600 ? this.selection.slice(0, 600) + "…" : this.selection);
+    quote.setText(this.selectedText.length > 600 ? this.selectedText.slice(0, 600) + "…" : this.selectedText);
 
     const submit = () => {
       if (!this.question.trim()) return;
