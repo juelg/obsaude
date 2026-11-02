@@ -483,6 +483,8 @@ export class ChatView extends ItemView {
       if (prev && prev.sig === sig) continue;
       if (item.kind === "tool" && !this.plugin.settings.showToolCalls) continue;
       if (item.kind === "user") this.resolvePending(item.text);
+      // Some slash commands (e.g. /exit) are only recorded as a command envelope.
+      else if (item.kind === "system") this.resolvePending(item.text, true);
       const el = this.renderItem(item);
       if (prev) {
         prev.el.replaceWith(el);
@@ -497,10 +499,10 @@ export class ChatView extends ItemView {
     if (stick) this.scrollToBottom(true);
   }
 
-  private resolvePending(text: string) {
+  private resolvePending(text: string, exactOnly = false) {
     const norm = (s: string) => s.replace(/\s+/g, " ").trim();
     const i = this.pending.findIndex((p) => norm(p.text) === norm(text));
-    const idx = i >= 0 ? i : this.pending.length ? 0 : -1;
+    const idx = i >= 0 || exactOnly ? i : this.pending.length ? 0 : -1;
     if (idx < 0) return;
     this.pending[idx].el.remove();
     this.pending.splice(idx, 1);
