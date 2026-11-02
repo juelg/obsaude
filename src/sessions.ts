@@ -236,7 +236,10 @@ export class SessionManager extends Events {
       await this.resume(rec);
       await this.waitUntilReady(rec);
     }
-    await this.tmux.sendText(rec.tmux, text);
+    // Slash commands only work when typed; everything else is pasted so newlines
+    // and characters like "@" or "!" are not interpreted by the TUI.
+    if (/^\/[\w:-]+/.test(text) && !text.includes("\n")) await this.tmux.typeText(rec.tmux, text);
+    else await this.tmux.sendText(rec.tmux, text);
   }
 
   async interrupt(rec: SessionRecord): Promise<void> {
