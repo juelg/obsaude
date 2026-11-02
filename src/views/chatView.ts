@@ -40,6 +40,7 @@ export class ChatView extends ItemView {
   private terminalAuto = false;
   private lastPaneCheck = 0;
   private initialLoad = true;
+  private ticking = false;
 
   private headerEl!: HTMLElement;
   private messagesEl!: HTMLElement;
@@ -385,6 +386,16 @@ export class ChatView extends ItemView {
   // ---------------------------------------------------------------- polling
 
   private async tick() {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      await this.poll();
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  private async poll() {
     const rec = this.session;
     if (!rec) return;
     const mgr = this.plugin.sessions;
