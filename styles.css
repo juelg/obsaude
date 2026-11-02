@@ -92,3 +92,4 @@
 .obsaude-ask-note { font-size: var(--font-ui-smaller); color: var(--text-muted); font-family: var(--font-monospace); }
 .obsaude-ask-quote { max-height: 160px; overflow: auto; white-space: pre-wrap; margin: var(--size-4-2) 0; padding-left: var(--size-4-3); border-left: 3px solid var(--interactive-accent); color: var(--text-muted); }
 .obsaude-ask-input { width: 100%; resize: vertical; font-family: inherit; }
+.obsaude-muted { color: var(--text-muted); }

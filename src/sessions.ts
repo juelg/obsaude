@@ -4,6 +4,7 @@ import { buildSystemPrompt } from "./prompt";
 import { shellQuote, splitArgs } from "./shell";
 import type { ObsaudeSettings } from "./settings";
 import { Tmux } from "./tmux";
+import { findRunningClaude, RunningClaude } from "./discover";
 import { claudeConfigDir, findTranscript } from "./transcript";
 
 export interface SessionRecord {
@@ -160,6 +161,37 @@ export class SessionManager extends Events {
     await this.tmux.newSession(rec.tmux, rec.cwd, this.launchArgv(args));
     this.sessions.push(rec);
     this.alive.add(rec.tmux);
+    await this.host.persist();
+    this.trigger("changed");
+    return rec;
+  }
+
+  /** Running Claude Code sessions in tmux, inside the vault, that are not managed yet. */
+  async discoverUnmanaged(): Promise<RunningClaude[]> {
+    await this.refresh();
+    const vault = this.host.vaultPath.replace(/\/+$/, "");
+    const managed = new Set(this.active.map((s) => s.id));
+    return findRunningClaude(this.configDir).filter(
+      (r) => !managed.has(r.sessionId) && this.alive.has(r.tmuxSession) && (r.cwd === vault || r.cwd.startsWith(vault + "/")),
+    );
+  }
+
+  /** Start managing a Claude Code session that was launched outside the plugin. */
+  async adopt(r: RunningClaude): Promise<SessionRecord> {
+    const existing = this.get(r.sessionId);
+    const rec: SessionRecord = existing ?? {
+      id: r.sessionId,
+      name: r.name || r.tmuxSession,
+      tmux: r.tmuxSession,
+      cwd: r.cwd,
+      createdAt: Date.now(),
+      status: "active",
+    };
+    rec.status = "active";
+    rec.tmux = r.tmuxSession;
+    rec.pane = r.pane;
+    rec.cwd = r.cwd;
+    if (!existing) this.sessions.push(rec);
     await this.host.persist();
     this.trigger("changed");
     return rec;

@@ -1,6 +1,6 @@
 import { Editor, FileSystemAdapter, normalizePath, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { formatDate, safeFileName, transcriptToMarkdown } from "./archive";
-import { AskSelectionModal, ConfirmModal, NewSessionModal } from "./modals";
+import { AdoptModal, AskSelectionModal, ConfirmModal, NewSessionModal } from "./modals";
 import { formatSelectionRequest } from "./prompt";
 import { SessionManager, SessionRecord } from "./sessions";
 import { DEFAULT_SETTINGS, ObsaudeSettings, ObsaudeSettingTab } from "./settings";
@@ -84,6 +84,11 @@ export default class ObsaudePlugin extends Plugin {
       }),
     );
     this.addCommand({
+      id: "adopt-session",
+      name: "Adopt a running Claude session from tmux",
+      callback: () => this.adoptSessions(),
+    });
+    this.addCommand({
       id: "archive-session",
       name: "Close and archive a Claude session",
       callback: () => {
@@ -125,6 +130,20 @@ export default class ObsaudePlugin extends Plugin {
       const open = this.app.workspace.getLeavesOfType("markdown").some((l) => (l.view as { file?: TFile }).file?.path === file.path);
       if (!open) this.app.workspace.getLeaf("tab").openFile(file, { active: false });
     }, 300);
+  }
+
+  /** Let the user pick Claude sessions already running in tmux (in this vault) to manage. */
+  async adoptSessions() {
+    const found = await this.sessions.discoverUnmanaged();
+    if (!found.length) {
+      new Notice("No unmanaged Claude sessions running in tmux inside this vault.");
+      return;
+    }
+    new AdoptModal(this.app, found, async (r) => {
+      const rec = await this.sessions.adopt(r);
+      new Notice(`Adopted "${rec.name}"`);
+      this.openChat(rec);
+    }).open();
   }
 
   /** Open the "ask about selection" dialog and route the request to a session. */

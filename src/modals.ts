@@ -1,4 +1,5 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal, Setting, SuggestModal } from "obsidian";
+import type { RunningClaude } from "./discover";
 
 export interface NewSessionResult {
   name: string;
@@ -165,5 +166,27 @@ export class AskSelectionModal extends Modal {
 
   onClose() {
     this.contentEl.empty();
+  }
+}
+
+/** Pick a running (unmanaged) Claude session to adopt. */
+export class AdoptModal extends SuggestModal<RunningClaude> {
+  constructor(app: App, private items: RunningClaude[], private onChoose: (r: RunningClaude) => void) {
+    super(app);
+    this.setPlaceholder("Adopt a running Claude session from tmux…");
+  }
+
+  getSuggestions(query: string): RunningClaude[] {
+    const q = query.toLowerCase();
+    return this.items.filter((r) => `${r.name ?? ""} ${r.tmuxSession} ${r.cwd}`.toLowerCase().includes(q));
+  }
+
+  renderSuggestion(r: RunningClaude, el: HTMLElement) {
+    el.createDiv({ text: r.name || r.tmuxSession });
+    el.createEl("small", { cls: "obsaude-muted", text: `tmux ${r.tmuxSession}${r.pane ? " " + r.pane : ""} · ${r.cwd}` });
+  }
+
+  onChooseSuggestion(r: RunningClaude) {
+    this.onChoose(r);
   }
 }

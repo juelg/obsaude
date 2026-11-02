@@ -55,6 +55,7 @@ export class SessionsView extends ItemView {
     const header = root.createDiv("obsaude-sessions-header");
     header.createEl("h4", { text: "Claude sessions" });
     const actions = header.createDiv("obsaude-row-actions");
+    this.iconButton(actions, "import", "Adopt running session from tmux", () => this.plugin.adoptSessions());
     this.iconButton(actions, "refresh-cw", "Refresh", () => mgr.refresh());
     const newBtn = root.createEl("button", { cls: "mod-cta obsaude-new-btn", text: "New session" });
     newBtn.addEventListener("click", () => this.plugin.promptNewSession((rec) => this.plugin.openChat(rec)));
