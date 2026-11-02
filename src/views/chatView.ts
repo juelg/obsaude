@@ -354,7 +354,7 @@ export class ChatView extends ItemView {
       b.addEventListener("click", async () => {
         const rec = this.session;
         if (!rec) return;
-        await this.plugin.sessions.tmux.sendKeys(rec.tmux, key).catch((e) => new Notice(String(e.message)));
+        await this.plugin.sessions.sendKeys(rec, key).catch((e) => new Notice(String(e.message)));
         setTimeout(() => this.refreshTerminal(), 250);
       });
     }
@@ -374,7 +374,7 @@ export class ChatView extends ItemView {
       return;
     }
     try {
-      const text = await this.plugin.sessions.tmux.capturePane(rec.tmux);
+      const text = await this.plugin.sessions.capture(rec);
       this.terminalPre.setText(text.replace(/\s+$/, ""));
       this.terminalPre.scrollTop = this.terminalPre.scrollHeight;
     } catch (e) {

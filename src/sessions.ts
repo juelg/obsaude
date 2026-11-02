@@ -13,6 +13,8 @@ export interface SessionRecord {
   name: string;
   /** tmux session name. */
   tmux: string;
+  /** Specific tmux pane id (e.g. "%3") for adopted sessions; otherwise the session's active pane. */
+  pane?: string;
   /** Working directory (the vault root). */
   cwd: string;
   createdAt: number;
@@ -96,6 +98,11 @@ export class SessionManager extends Events {
     return this.alive.has(rec.tmux);
   }
 
+  /** tmux target for the pane running Claude. */
+  target(rec: SessionRecord): string {
+    return rec.pane || Tmux.sessionTarget(rec.tmux);
+  }
+
   transcriptPath(rec: SessionRecord): string | null {
     return findTranscript(this.configDir, rec.cwd, rec.id);
   }
@@ -167,6 +174,7 @@ export class SessionManager extends Events {
       delete rec.archivedAt;
     }
     if (this.alive.has(rec.tmux)) rec.tmux = this.uniqueTmuxName(rec.name);
+    delete rec.pane;
     await this.tmux.newSession(rec.tmux, rec.cwd, this.launchArgv(["--resume", rec.id, ...this.commonArgs()]));
     this.alive.add(rec.tmux);
     await this.host.persist();
@@ -212,7 +220,7 @@ export class SessionManager extends Events {
   async paneState(rec: SessionRecord): Promise<PaneState> {
     if (!this.isAlive(rec)) return "unknown";
     try {
-      return classifyPane(await this.tmux.capturePane(rec.tmux));
+      return classifyPane(await this.tmux.capturePane(this.target(rec)));
     } catch {
       return "unknown";
     }
@@ -238,11 +246,19 @@ export class SessionManager extends Events {
     }
     // Slash commands only work when typed; everything else is pasted so newlines
     // and characters like "@" or "!" are not interpreted by the TUI.
-    if (/^\/[\w:-]+/.test(text) && !text.includes("\n")) await this.tmux.typeText(rec.tmux, text);
-    else await this.tmux.sendText(rec.tmux, text);
+    if (/^\/[\w:-]+/.test(text) && !text.includes("\n")) await this.tmux.typeText(this.target(rec), text);
+    else await this.tmux.sendText(this.target(rec), text);
+  }
+
+  async sendKeys(rec: SessionRecord, ...keys: string[]): Promise<void> {
+    await this.tmux.sendKeys(this.target(rec), ...keys);
+  }
+
+  async capture(rec: SessionRecord): Promise<string> {
+    return this.tmux.capturePane(this.target(rec));
   }
 
   async interrupt(rec: SessionRecord): Promise<void> {
-    await this.tmux.sendKeys(rec.tmux, "Escape");
+    await this.sendKeys(rec, "Escape");
   }
 }

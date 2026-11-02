@@ -80,34 +80,39 @@ export class Tmux {
     await this.run(["kill-session", "-t", `=${name}`]);
   }
 
-  /** Paste literal (possibly multi-line) text into the pane using bracketed paste, then press Enter. */
-  async sendText(name: string, text: string, submit = true): Promise<void> {
+  /** Target for the active pane of a session (exact name match). */
+  static sessionTarget(name: string): string {
+    return `=${name}:`;
+  }
+
+  /** Paste literal (possibly multi-line) text into a pane using bracketed paste, then press Enter. */
+  async sendText(target: string, text: string, submit = true): Promise<void> {
     const buf = `obsaude-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await this.run(["load-buffer", "-b", buf, "-"], text);
-    await this.run(["paste-buffer", "-p", "-d", "-b", buf, "-t", `=${name}:`]);
+    await this.run(["paste-buffer", "-p", "-d", "-b", buf, "-t", target]);
     if (submit) {
       // Give the TUI a moment to process the paste before submitting.
       await sleep(Math.min(1500, 200 + text.length / 50));
-      await this.sendKeys(name, "Enter");
+      await this.sendKeys(target, "Enter");
     }
   }
 
   /** Type text literally (as keystrokes, not a paste), optionally pressing Enter. */
-  async typeText(name: string, text: string, submit = true): Promise<void> {
-    await this.run(["send-keys", "-t", `=${name}:`, "-l", text]);
+  async typeText(target: string, text: string, submit = true): Promise<void> {
+    await this.run(["send-keys", "-t", target, "-l", text]);
     if (submit) {
       await sleep(150);
-      await this.sendKeys(name, "Enter");
+      await this.sendKeys(target, "Enter");
     }
   }
 
-  async sendKeys(name: string, ...keys: string[]): Promise<void> {
-    await this.run(["send-keys", "-t", `=${name}:`, ...keys]);
+  async sendKeys(target: string, ...keys: string[]): Promise<void> {
+    await this.run(["send-keys", "-t", target, ...keys]);
   }
 
-  /** Return the visible pane contents (plus `history` lines of scrollback). */
-  async capturePane(name: string, history = 0): Promise<string> {
-    const args = ["capture-pane", "-p", "-J", "-t", `=${name}:`];
+  /** Return the visible contents of a pane (plus `history` lines of scrollback). */
+  async capturePane(target: string, history = 0): Promise<string> {
+    const args = ["capture-pane", "-p", "-J", "-t", target];
     if (history > 0) args.push("-S", `-${history}`);
     return this.run(args);
   }
