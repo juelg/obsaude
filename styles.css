@@ -58,6 +58,8 @@
 .obsaude-terminal-pre { margin: 0; padding: 6px var(--size-4-3); overflow: auto; font-size: 11px; line-height: 1.25; background: var(--background-secondary); white-space: pre; flex: 1; user-select: text; }
 
 .obsaude-composer { border-top: 1px solid var(--background-modifier-border); padding: var(--size-4-2) var(--size-4-3) var(--size-4-3); }
+/* Obsidian's status bar is fixed to the bottom-right corner and would cover the composer. */
+body:has(.status-bar) .workspace-split:not(.mod-left-split) .obsaude-composer { padding-bottom: calc(var(--size-4-3) + 28px); }
 .obsaude-composer.is-dragover { background: var(--background-modifier-hover); outline: 2px dashed var(--interactive-accent); outline-offset: -4px; }
 .obsaude-attachments { display: flex; flex-wrap: wrap; gap: 6px; }
 .obsaude-attachments:not(:empty) { margin-bottom: 6px; }
@@ -78,6 +80,7 @@
 .obsaude-session-main { flex: 1; min-width: 0; }
 .obsaude-session-title { display: flex; align-items: center; gap: 6px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obsaude-session-meta { font-size: var(--font-ui-smaller); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obsaude-session-meta > div { overflow: hidden; text-overflow: ellipsis; }
 .obsaude-session .obsaude-row-actions { opacity: 0; }
 .obsaude-session:hover .obsaude-row-actions { opacity: 1; }
 .obsaude-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
