@@ -8,7 +8,8 @@
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc -noEmit -skipLibCheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "esbuild scripts/e2e-session.ts --bundle --platform=node --alias:obsidian=./scripts/obsidian-stub.cjs --outfile=.e2e/run.cjs --log-level=warning && node .e2e/run.cjs"
   },
   "keywords": [
     "obsidian",
