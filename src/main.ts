@@ -94,7 +94,11 @@ export default class ObsaudePlugin extends Plugin {
       },
     });
 
-    this.app.workspace.onLayoutReady(() => this.sessions.refresh().catch(() => {}));
+    this.app.workspace.onLayoutReady(() => {
+      this.sessions.refresh().catch(() => {});
+      // Registered after layout-ready: Obsidian emits "create" for every file while indexing on startup.
+      this.registerEvent(this.app.vault.on("create", (f) => f instanceof TFile && this.maybeOpenArtifact(f)));
+    });
     this.registerInterval(window.setInterval(() => this.sessions.refresh().catch(() => {}), 5000));
   }
 
@@ -105,6 +109,22 @@ export default class ObsaudePlugin extends Plugin {
 
   async saveSettings() {
     await this.persist();
+  }
+
+  /** Open notes that Claude writes into the artifact folder (excluding attachments/archive). */
+  private maybeOpenArtifact(file: TFile) {
+    const s = this.settings;
+    if (!s.autoOpenArtifacts || file.extension !== "md" || !this.sessions.active.length) return;
+    const under = (folder: string) => {
+      const f = normalizePath(folder || "");
+      return !!f && f !== "/" && (file.path === f || file.path.startsWith(f + "/"));
+    };
+    if (!under(s.artifactFolder) || under(s.archiveFolder) || under(s.attachmentFolder)) return;
+    // Let the file finish writing, then open it unless it is already visible.
+    window.setTimeout(() => {
+      const open = this.app.workspace.getLeavesOfType("markdown").some((l) => (l.view as { file?: TFile }).file?.path === file.path);
+      if (!open) this.app.workspace.getLeaf("tab").openFile(file, { active: false });
+    }, 300);
   }
 
   /** Open the "ask about selection" dialog and route the request to a session. */
