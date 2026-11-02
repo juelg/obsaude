@@ -1,0 +1,10 @@
+{
+  "id": "obsaude",
+  "name": "Obsaude",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Run Claude Code sessions in tmux from your vault: spawn, chat (with image attachments), ask about selections, archive.",
+  "author": "juelg",
+  "authorUrl": "https://github.com/juelg",
+  "isDesktopOnly": true
+}
