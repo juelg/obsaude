@@ -25,6 +25,13 @@ export type TurnState = "idle" | "busy" | "unknown";
 type Entry = Record<string, any>;
 
 const INTERRUPT_RE = /^\[Request interrupted by user/;
+const PASTED_RE = /<pasted_content id="[^"]*">\n?([\s\S]*?)\n?<\/pasted_content id="[^"]*">/g;
+
+/** Claude Code records bracketed pastes wrapped in <pasted_content> tags; unwrap them for display. */
+export function unwrapPasted(text: string): string {
+  if (!text.includes("<pasted_content")) return text;
+  return text.replace(PASTED_RE, "$1").trim();
+}
 
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
@@ -126,7 +133,7 @@ export class TranscriptModel {
         this.items.push({ kind: "system", uuid, ts, text: env.text });
         return true;
       }
-      this.items.push({ kind: "user", uuid, ts, text: content, images: [] });
+      this.items.push({ kind: "user", uuid, ts, text: unwrapPasted(content), images: [] });
       this.state = "busy";
       return true;
     }
@@ -149,7 +156,7 @@ export class TranscriptModel {
             this.state = "idle";
             changed = true;
           } else if (classifyUserText(b.text).kind === "plain") {
-            texts.push(b.text);
+            texts.push(unwrapPasted(b.text));
           }
         } else if (b?.type === "image") {
           const url = imageUrl(b);

@@ -42,6 +42,12 @@ describe("TranscriptModel", () => {
     expect(u.kind === "user" && u.images).toEqual(["data:image/png;base64,AAA"]);
   });
 
+  it("unwraps pasted content", () => {
+    const m = new TranscriptModel();
+    m.add(user('\n\n<pasted_content id="2cfc">\nhello\nworld\n</pasted_content id="2cfc">\n'));
+    expect(m.items[0]).toMatchObject({ kind: "user", text: "hello\nworld" });
+  });
+
   it("reads the ai title", () => {
     const m = new TranscriptModel();
     m.add({ type: "ai-title", aiTitle: "Plan" });
