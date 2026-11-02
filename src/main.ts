@@ -1,9 +1,10 @@
-import { FileSystemAdapter, normalizePath, Notice, Plugin, TFile } from "obsidian";
+import { FileSystemAdapter, normalizePath, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { formatDate, safeFileName, transcriptToMarkdown } from "./archive";
 import { ConfirmModal, NewSessionModal } from "./modals";
 import { SessionManager, SessionRecord } from "./sessions";
 import { DEFAULT_SETTINGS, ObsaudeSettings, ObsaudeSettingTab } from "./settings";
 import { loadTranscript } from "./transcript";
+import { CHAT_VIEW, ChatView } from "./views/chatView";
 
 interface PluginData {
   settings?: Partial<ObsaudeSettings>;
@@ -34,11 +35,20 @@ export default class ObsaudePlugin extends Plugin {
     this.sessions.load(data.sessions);
 
     this.addSettingTab(new ObsaudeSettingTab(this.app, this));
+    this.registerView(CHAT_VIEW, (leaf) => new ChatView(leaf, this));
 
     this.addCommand({
       id: "new-session",
       name: "New Claude session",
       callback: () => this.promptNewSession(),
+    });
+    this.addCommand({
+      id: "open-chat",
+      name: "Open Claude chat",
+      callback: () => {
+        const active = this.sessions.active;
+        this.openChat(active.length ? active[active.length - 1] : null);
+      },
     });
     this.addCommand({
       id: "archive-session",
@@ -64,6 +74,26 @@ export default class ObsaudePlugin extends Plugin {
     await this.persist();
   }
 
+  /**
+   * Show the chat for a session: reuse a chat tab already bound to it,
+   * otherwise open a new tab in the right sidebar.
+   */
+  async openChat(rec: SessionRecord | null): Promise<ChatView | null> {
+    const { workspace } = this.app;
+    const leaves = workspace.getLeavesOfType(CHAT_VIEW);
+    let leaf: WorkspaceLeaf | null =
+      leaves.find((l) => (l.view as ChatView).sessionId === (rec?.id ?? null)) ??
+      leaves.find((l) => !(l.view as ChatView).sessionId) ??
+      null;
+    if (!leaf) leaf = workspace.getRightLeaf(false);
+    if (!leaf) return null;
+    await leaf.setViewState({ type: CHAT_VIEW, active: true, state: rec ? { sessionId: rec.id } : {} });
+    await workspace.revealLeaf(leaf);
+    const view = leaf.view instanceof ChatView ? leaf.view : null;
+    if (view && rec && view.sessionId !== rec.id) view.bind(rec.id);
+    return view;
+  }
+
   /** Absolute file system path for a vault-relative path. */
   absPath(vaultRelative: string): string {
     return `${this.vaultPath.replace(/\/+$/, "")}/${vaultRelative}`;
@@ -78,7 +108,9 @@ export default class ObsaudePlugin extends Plugin {
   promptNewSession(onCreated?: (rec: SessionRecord) => void) {
     new NewSessionModal(this.app, async ({ name, prompt }) => {
       const rec = await this.createSession(name, prompt);
-      if (rec) onCreated?.(rec);
+      if (!rec) return;
+      if (onCreated) onCreated(rec);
+      else this.openChat(rec);
     }).open();
   }
 
