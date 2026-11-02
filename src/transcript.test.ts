@@ -33,6 +33,21 @@ describe("TranscriptModel", () => {
     expect(m.items).toEqual([expect.objectContaining({ kind: "system", text: "/clear" })]);
   });
 
+  it("folds /compact: typed command, summary, ANSI output", () => {
+    const m = new TranscriptModel();
+    m.add(user("/compact"));
+    expect(m.state).toBe("busy");
+    m.add(user("This session is being continued…", { isCompactSummary: true, isVisibleInTranscriptOnly: true }));
+    m.add(user("<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"));
+    m.add(user("<local-command-stdout>\x1b[2mCompacted (ctrl+o to see full summary)\x1b[22m</local-command-stdout>"));
+    expect(m.state).toBe("idle");
+    expect(m.items.map((i) => [i.kind, "text" in i ? i.text : ""])).toEqual([
+      ["user", "/compact"],
+      ["system", "Conversation compacted"],
+      ["system", "Compacted (ctrl+o to see full summary)"],
+    ]);
+  });
+
   it("handles interrupts and images", () => {
     const m = new TranscriptModel();
     m.add(user([{ type: "text", text: "look" }, { type: "image", source: { type: "base64", media_type: "image/png", data: "AAA" } }]));

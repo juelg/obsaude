@@ -25,6 +25,8 @@ export type TurnState = "idle" | "busy" | "unknown";
 type Entry = Record<string, any>;
 
 const INTERRUPT_RE = /^\[Request interrupted by user/;
+// eslint-disable-next-line no-control-regex
+const ANSI_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const PASTED_RE = /<pasted_content id="[^"]*">\n?([\s\S]*?)\n?<\/pasted_content id="[^"]*">/g;
 
 /** Claude Code records bracketed pastes wrapped in <pasted_content> tags; unwrap them for display. */
@@ -51,7 +53,7 @@ function imageUrl(block: any): string | null {
   return null;
 }
 
-type Envelope = { kind: "plain" } | { kind: "hidden" } | { kind: "command"; text: string };
+type Envelope = { kind: "plain" } | { kind: "hidden" } | { kind: "command"; text: string; output?: boolean };
 
 /** Classify Claude Code's slash-command / hook envelopes in user text. */
 function classifyUserText(text: string): Envelope {
@@ -61,7 +63,10 @@ function classifyUserText(text: string): Envelope {
     return { kind: "command", text: `${name.trim()}${args ? " " + args : ""}` };
   }
   const out = /<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(text)?.[1];
-  if (out !== undefined) return out.trim() ? { kind: "command", text: out.trim() } : { kind: "hidden" };
+  if (out !== undefined) {
+    const clean = out.replace(ANSI_RE, "").trim();
+    return clean ? { kind: "command", text: clean, output: true } : { kind: "hidden" };
+  }
   if (/^<(local-command|command-|bash-|system-reminder)/.test(text.trim())) return { kind: "hidden" };
   return { kind: "plain" };
 }
@@ -120,6 +125,10 @@ export class TranscriptModel {
 
     // user entry
     if (e.isMeta) return false;
+    if (e.isCompactSummary) {
+      this.items.push({ kind: "system", uuid, ts, text: "Conversation compacted" });
+      return true;
+    }
     const content = msg.content;
     if (typeof content === "string") {
       if (INTERRUPT_RE.test(content)) {
@@ -130,6 +139,12 @@ export class TranscriptModel {
       const env = classifyUserText(content);
       if (env.kind === "hidden") return false;
       if (env.kind === "command") {
+        // Command output ends the command; Claude Code writes no assistant entry for it.
+        if (env.output) this.state = "idle";
+        // Typed slash commands are also recorded as plain user text right before the envelope.
+        let last: ChatItem | undefined;
+        for (let i = this.items.length - 1; i >= 0 && !last; i--) if (this.items[i].kind !== "system") last = this.items[i];
+        if (!env.output && last?.kind === "user" && last.text.trim() === env.text) return false;
         this.items.push({ kind: "system", uuid, ts, text: env.text });
         return true;
       }
