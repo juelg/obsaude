@@ -13,6 +13,15 @@ interface PluginData {
   sessions?: SessionRecord[];
 }
 
+/**
+ * Session bound to a chat leaf. Read from the view state because background tabs
+ * restored on startup are deferred: their view is a placeholder until shown.
+ */
+function chatSessionId(leaf: WorkspaceLeaf): string | null {
+  const id = (leaf.getViewState().state as { sessionId?: unknown } | undefined)?.sessionId;
+  return typeof id === "string" ? id : null;
+}
+
 export default class ObsaudePlugin extends Plugin {
   settings: ObsaudeSettings = { ...DEFAULT_SETTINGS };
   sessions!: SessionManager;
@@ -127,7 +136,7 @@ export default class ObsaudePlugin extends Plugin {
     if (!under(s.artifactFolder) || under(s.archiveFolder) || under(s.attachmentFolder)) return;
     // Let the file finish writing, then open it unless it is already visible.
     window.setTimeout(() => {
-      const open = this.app.workspace.getLeavesOfType("markdown").some((l) => (l.view as { file?: TFile }).file?.path === file.path);
+      const open = this.app.workspace.getLeavesOfType("markdown").some((l) => l.getViewState().state?.file === file.path);
       if (!open) this.app.workspace.getLeaf("tab").openFile(file, { active: false });
     }, 300);
   }
@@ -155,7 +164,7 @@ export default class ObsaudePlugin extends Plugin {
       id: s.id,
       label: `${this.sessions.isAlive(s) ? "●" : "○"} ${s.name}${s.title && s.title !== s.name ? ` — ${s.title}` : ""}`,
     }));
-    const viewTarget = this.app.workspace.getLeavesOfType(CHAT_VIEW).map((l) => (l.view as ChatView).sessionId).find(Boolean) ?? null;
+    const viewTarget = this.app.workspace.getLeavesOfType(CHAT_VIEW).map(chatSessionId).find(Boolean) ?? null;
     new AskSelectionModal(this.app, selection, file.path, options, this.lastAskTarget ?? viewTarget, async (t) => {
       const message = formatSelectionRequest({ notePath: file.path, selection, fromLine: from, toLine: to }, t.question);
       if (t.sessionId === null) {
@@ -193,9 +202,7 @@ export default class ObsaudePlugin extends Plugin {
     const { workspace } = this.app;
     const leaves = workspace.getLeavesOfType(CHAT_VIEW);
     let leaf: WorkspaceLeaf | null =
-      leaves.find((l) => (l.view as ChatView).sessionId === (rec?.id ?? null)) ??
-      leaves.find((l) => !(l.view as ChatView).sessionId) ??
-      null;
+      leaves.find((l) => chatSessionId(l) === (rec?.id ?? null)) ?? leaves.find((l) => !chatSessionId(l)) ?? null;
     if (!leaf) leaf = workspace.getRightLeaf(false);
     if (!leaf) return null;
     await leaf.setViewState({ type: CHAT_VIEW, active: true, state: rec ? { sessionId: rec.id } : {} });
