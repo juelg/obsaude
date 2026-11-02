@@ -54,6 +54,7 @@ These were checked against Claude Code v2.1.x. They're the most likely things to
 
 - Transcripts live at `~/.claude/projects/<cwd with every non-alphanumeric char replaced by "-">/<session-id>.jsonl`, or under `$CLAUDE_CONFIG_DIR`. `findTranscript` falls back to scanning every project dir.
 - Each assistant content block is written as **its own line** (same `message.id`). `stop_reason: "end_turn"` marks the end of a turn. Tool results arrive as `type:"user"` entries with `tool_result` blocks.
+- Slash commands: `/compact` writes a plain user entry `"/compact"`, an `isCompactSummary` user entry (the summary), the `<command-name>` envelope, then `<local-command-stdout>` (which can contain ANSI codes). `/exit` writes **only** the envelope and stdout. No assistant entry follows either, so command output marks the end of the turn.
 - Pasted input is recorded wrapped as `<pasted_content id="xxxx">…</pasted_content id="xxxx">` with leading newlines. `unwrapPasted` strips this.
 - Other entry types: `ai-title` (`aiTitle`) gives a conversation title. `isMeta` entries, `<command-name>` and `<local-command-stdout>` envelopes, and `[Request interrupted by user]` are handled specially.
 - `claude --resume <id>` keeps the **same** session id and appends to the same file.
@@ -87,7 +88,7 @@ cd <vault> && tmux new-session -d -s handmade -- claude
 ```
 Then call `SessionManager.discoverUnmanaged()`, or use the command in Obsidian. Note: when this runs *inside* another Claude Code session, the child process may inherit the parent's session id through env, so pass `--session-id` explicitly.
 
-### 3. Manual test in real Obsidian (not done yet; the plugin has never run inside Obsidian)
+### 3. Manual test in real Obsidian (passed on Obsidian 1.14.5 / macOS, 2026-11-01)
 
 Install into a test vault:
 ```sh
@@ -113,6 +114,26 @@ Enable the plugin, open the developer console (Ctrl/Cmd+Shift+I), then go throug
 - [ ] Reload Obsidian: sessions and open chat tabs restore.
 - [ ] macOS: Obsidian finds tmux (PATH). If it doesn't, check the `tmuxPath` setting.
 
+#### Driving Obsidian from a script (how the checklist was run)
+
+You can run the checklist without touching the user's own Obsidian. Start a **second instance** with its own profile and a DevTools port, then drive it over CDP:
+
+```sh
+U=$TMPDIR/obs-userdata; V=$TMPDIR/vault        # V has .obsidian/plugins/obsaude (symlinks) + community-plugins.json
+echo "{\"vaults\":{\"0bsaudetest00001\":{\"path\":\"$V\",\"ts\":0,\"open\":true}}}" > $U/obsidian.json
+/Applications/Obsidian.app/Contents/MacOS/Obsidian --user-data-dir=$U --remote-debugging-port=9333
+```
+
+Then call `Runtime.evaluate` on the `app://obsidian.md/index.html` page (not the `about:blank` settings window) with things like `app.plugins.enablePluginAndSave("obsaude")` or `app.plugins.plugins.obsaude.sessions`. Use `Page.captureScreenshot` for visuals. Gotchas:
+- Clicking "Trust author and enable plugins" reloads the window.
+- On macOS the editor context menu is **native** by default and isn't in the DOM. Use `app.vault.setConfig("nativeMenus", false)`, then send a trusted right-click with `Input.dispatchMouseEvent`. A synthetic `contextmenu` event doesn't open the menu.
+- Reload the plugin after a rebuild with `app.plugins.disablePlugin` / `enablePlugin`. Modals from the old instance stay open, so close them first.
+
+#### Obsidian API pitfalls found in the real-app run
+- `Modal.open()` writes `this.selection` (the DOM selection it restores on close). Don't name modal fields `selection`. Other Modal-owned fields: `win`, `scope`, `titleEl`, `isOpen`, `shouldRestoreSelection`.
+- Background tabs restored on startup are **deferred**: `leaf.view` is a placeholder (`leaf.isDeferred`). Read per-leaf data from `leaf.getViewState().state` instead of from the view.
+- The status bar is `position: fixed` in the bottom-right corner and covers the bottom ~28px of whatever is there.
+
 ### 4. UI rendering without Obsidian
 
 The views were smoke-tested by bundling them with esbuild aliases into Chromium, using Playwright:
@@ -123,7 +144,7 @@ It also polyfilled Obsidian's DOM helpers (`createDiv`, `createEl`, `empty`, `se
 
 ## Known gaps and ideas
 
-- **Never run inside real Obsidian.** Expect small UI or API mismatches (e.g. `revealLeaf` returning a promise only in newer versions, styling against real themes).
+- Tested in real Obsidian only with the default theme, on macOS. Other themes and Linux haven't been tried.
 - The Obsidian CLI command name defaults to `obsidian`. Its availability isn't checked.
 - Adopted sessions don't get the Obsaude system prompt.
 - Busy detection mixes transcript `stop_reason` with pane scraping. Messages queued while Claude is busy may briefly show as pending.
