@@ -67,3 +67,23 @@
 
 @keyframes obsaude-spin { to { transform: rotate(360deg); } }
 @keyframes obsaude-pulse { 50% { opacity: .3; } }
+
+/* ------------------------------------------------------------------ sessions panel */
+.obsaude-sessions-header { display: flex; align-items: center; justify-content: space-between; }
+.obsaude-sessions-header h4 { margin: var(--size-4-2) 0; }
+.obsaude-new-btn { width: 100%; margin-bottom: var(--size-4-3); }
+.obsaude-session-list { display: flex; flex-direction: column; gap: 2px; }
+.obsaude-session { display: flex; align-items: center; gap: var(--size-4-2); padding: 6px 8px; border-radius: var(--radius-m); cursor: pointer; }
+.obsaude-session:hover { background: var(--background-modifier-hover); }
+.obsaude-session-main { flex: 1; min-width: 0; }
+.obsaude-session-title { display: flex; align-items: center; gap: 6px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obsaude-session-meta { font-size: var(--font-ui-smaller); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obsaude-session .obsaude-row-actions { opacity: 0; }
+.obsaude-session:hover .obsaude-row-actions { opacity: 1; }
+.obsaude-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.obsaude-dot.is-alive { background: var(--color-green); }
+.obsaude-dot.is-dead { background: var(--text-faint); }
+.obsaude-archive-toggle { display: flex; align-items: center; gap: 4px; margin-top: var(--size-4-4); color: var(--text-muted); cursor: pointer; font-size: var(--font-ui-small); }
+.obsaude-archive-toggle svg { width: 14px; height: 14px; }
+.obsaude-session-list.is-archived .obsaude-session-title { font-weight: normal; color: var(--text-muted); }
+.obsaude-empty-session { width: 100%; justify-content: flex-start; }

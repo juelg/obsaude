@@ -5,6 +5,7 @@ import { SessionManager, SessionRecord } from "./sessions";
 import { DEFAULT_SETTINGS, ObsaudeSettings, ObsaudeSettingTab } from "./settings";
 import { loadTranscript } from "./transcript";
 import { CHAT_VIEW, ChatView } from "./views/chatView";
+import { SESSIONS_VIEW, SessionsView } from "./views/sessionsView";
 
 interface PluginData {
   settings?: Partial<ObsaudeSettings>;
@@ -36,11 +37,18 @@ export default class ObsaudePlugin extends Plugin {
 
     this.addSettingTab(new ObsaudeSettingTab(this.app, this));
     this.registerView(CHAT_VIEW, (leaf) => new ChatView(leaf, this));
+    this.registerView(SESSIONS_VIEW, (leaf) => new SessionsView(leaf, this));
+    this.addRibbonIcon("bot", "Claude sessions", () => this.openSessions());
 
     this.addCommand({
       id: "new-session",
       name: "New Claude session",
       callback: () => this.promptNewSession(),
+    });
+    this.addCommand({
+      id: "open-sessions",
+      name: "Show Claude sessions",
+      callback: () => this.openSessions(),
     });
     this.addCommand({
       id: "open-chat",
@@ -72,6 +80,16 @@ export default class ObsaudePlugin extends Plugin {
 
   async saveSettings() {
     await this.persist();
+  }
+
+  async openSessions() {
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType(SESSIONS_VIEW)[0];
+    if (!leaf) {
+      leaf = workspace.getLeftLeaf(false)!;
+      await leaf.setViewState({ type: SESSIONS_VIEW, active: true });
+    }
+    await workspace.revealLeaf(leaf);
   }
 
   /**
