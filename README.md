@@ -58,7 +58,7 @@ Requirements: `tmux` and `claude` installed and logged in. Optional: the [Obsidi
 | Ask about a selection | Select text → right-click → *Ask Claude about selection* (also a command you can bind to a hotkey) |
 | Close & archive | Archive icon on a session (kills tmux, exports transcript) |
 | Resume | ▶ on a stopped session, ↺ on an archived one, or just send a message |
-| Adopt a session you started yourself | Import icon in the panel or *Obsaude: Adopt a running Claude session from tmux* (session must run in tmux with its cwd inside the vault) |
+| Adopt a session you started yourself | Import icon in the panel or *Obsaude: Adopt a running Claude session from tmux* (must run in tmux; sessions started outside the vault work too and are listed after the ones inside it) |
 | Interrupt Claude | ■ button in the chat header (sends Esc) |
 
 ### First run

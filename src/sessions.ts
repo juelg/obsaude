@@ -166,14 +166,19 @@ export class SessionManager extends Events {
     return rec;
   }
 
-  /** Running Claude Code sessions in tmux, inside the vault, that are not managed yet. */
+  /** Whether a directory is the vault root or inside it. */
+  inVault(dir: string): boolean {
+    const vault = this.host.vaultPath.replace(/\/+$/, "");
+    return dir === vault || dir.startsWith(vault + "/");
+  }
+
+  /** Running Claude Code sessions in tmux that are not managed yet; those inside the vault come first. */
   async discoverUnmanaged(): Promise<RunningClaude[]> {
     await this.refresh();
-    const vault = this.host.vaultPath.replace(/\/+$/, "");
     const managed = new Set(this.active.map((s) => s.id));
-    return findRunningClaude(this.configDir).filter(
-      (r) => !managed.has(r.sessionId) && this.alive.has(r.tmuxSession) && (r.cwd === vault || r.cwd.startsWith(vault + "/")),
-    );
+    return findRunningClaude(this.configDir)
+      .filter((r) => !managed.has(r.sessionId) && this.alive.has(r.tmuxSession))
+      .sort((a, b) => Number(this.inVault(b.cwd)) - Number(this.inVault(a.cwd)));
   }
 
   /** Start managing a Claude Code session that was launched outside the plugin. */

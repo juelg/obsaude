@@ -172,7 +172,11 @@ export class AskSelectionModal extends Modal {
 
 /** Pick a running (unmanaged) Claude session to adopt. */
 export class AdoptModal extends SuggestModal<RunningClaude> {
-  constructor(app: App, private items: RunningClaude[], private onChoose: (r: RunningClaude) => void) {
+  constructor(
+    app: App,
+    private items: RunningClaude[],
+    private inVault: (dir: string) => boolean,
+    private onChoose: (r: RunningClaude) => void) {
     super(app);
     this.setPlaceholder("Adopt a running Claude session from tmux…");
   }
@@ -184,7 +188,10 @@ export class AdoptModal extends SuggestModal<RunningClaude> {
 
   renderSuggestion(r: RunningClaude, el: HTMLElement) {
     el.createDiv({ text: r.name || r.tmuxSession });
-    el.createEl("small", { cls: "obsaude-muted", text: `tmux ${r.tmuxSession}${r.pane ? " " + r.pane : ""} · ${r.cwd}` });
+    el.createEl("small", {
+      cls: "obsaude-muted",
+      text: `tmux ${r.tmuxSession}${r.pane ? " " + r.pane : ""} · ${r.cwd}${this.inVault(r.cwd) ? "" : " (outside vault)"}`,
+    });
   }
 
   onChooseSuggestion(r: RunningClaude) {

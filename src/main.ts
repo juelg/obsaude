@@ -141,14 +141,14 @@ export default class ObsaudePlugin extends Plugin {
     }, 300);
   }
 
-  /** Let the user pick Claude sessions already running in tmux (in this vault) to manage. */
+  /** Let the user pick Claude sessions already running in tmux to manage. */
   async adoptSessions() {
     const found = await this.sessions.discoverUnmanaged();
     if (!found.length) {
-      new Notice("No unmanaged Claude sessions running in tmux inside this vault.");
+      new Notice("No unmanaged Claude sessions running in tmux.");
       return;
     }
-    new AdoptModal(this.app, found, async (r) => {
+    new AdoptModal(this.app, found, (dir) => this.sessions.inVault(dir), async (r) => {
       const rec = await this.sessions.adopt(r);
       new Notice(`Adopted "${rec.name}"`);
       this.openChat(rec);
