@@ -172,6 +172,30 @@ export class SessionManager extends Events {
     return dir === vault || dir.startsWith(vault + "/");
   }
 
+  /**
+   * Fork a session's conversation into a new session (`claude --resume <id> --fork-session`).
+   * The fork runs in the original's working directory so Claude Code finds the transcript.
+   */
+  async fork(src: SessionRecord, name: string): Promise<SessionRecord> {
+    await this.refresh();
+    const display = name.trim() || `${src.name} (fork)`;
+    const rec: SessionRecord = {
+      id: randomUUID(),
+      name: display,
+      tmux: this.uniqueTmuxName(display),
+      cwd: src.cwd,
+      createdAt: Date.now(),
+      status: "active",
+    };
+    const args = ["--resume", src.id, "--fork-session", "--session-id", rec.id, "--name", display, ...this.commonArgs()];
+    await this.tmux.newSession(rec.tmux, rec.cwd, this.launchArgv(args));
+    this.sessions.push(rec);
+    this.alive.add(rec.tmux);
+    await this.host.persist();
+    this.trigger("changed");
+    return rec;
+  }
+
   /** Running Claude Code sessions in tmux that are not managed yet; those inside the vault come first. */
   async discoverUnmanaged(): Promise<RunningClaude[]> {
     await this.refresh();

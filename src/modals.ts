@@ -53,6 +53,47 @@ export class NewSessionModal extends Modal {
   }
 }
 
+/** Ask for the name of a forked session. */
+export class ForkModal extends Modal {
+  constructor(
+    app: App,
+    private name: string,
+    private onSubmit: (name: string) => void,
+  ) {
+    super(app);
+  }
+
+  onOpen() {
+    this.setTitle("Fork session");
+    this.contentEl.createEl("p", {
+      cls: "obsaude-muted",
+      text: "Starts a new session with a copy of this conversation. The original keeps running unchanged.",
+    });
+    const submit = () => {
+      this.close();
+      this.onSubmit(this.name);
+    };
+    new Setting(this.contentEl).setName("Name").addText((t) => {
+      t.setValue(this.name).onChange((v) => (this.name = v));
+      t.inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit();
+        }
+      });
+      setTimeout(() => {
+        t.inputEl.focus();
+        t.inputEl.select();
+      }, 0);
+    });
+    new Setting(this.contentEl).addButton((b) => b.setButtonText("Fork").setCta().onClick(submit));
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 /** Simple yes/no confirmation. */
 export class ConfirmModal extends Modal {
   constructor(

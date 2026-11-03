@@ -9,6 +9,8 @@ import {
   WorkspaceLeaf,
 } from "obsidian";
 import type ObsaudePlugin from "../main";
+import { PATH_IN_TEXT, resolveVaultPath } from "../links";
+import { ForkModal } from "../modals";
 import { splitAttachments, withAttachments } from "../prompt";
 import type { PaneState, SessionRecord } from "../sessions";
 import { ChatItem, JsonlTailer, TranscriptModel } from "../transcript";
@@ -169,8 +171,22 @@ export class ChatView extends ItemView {
       this.renderTerminalVisibility();
     }, this.terminalOpen ? "is-active" : "");
     btn("square", "Interrupt (Esc)", () => alive && sessions.interrupt(cur));
+    btn("git-fork", "Fork into a new session", () => this.fork(cur));
     if (cur.status === "active") btn("archive", "Close & archive", () => this.plugin.confirmArchive(cur));
     else if (cur.archiveNote) btn("file-text", "Open transcript note", () => this.app.workspace.openLinkText(cur.archiveNote!, "", true));
+  }
+
+  /** Ask for a name, then fork the conversation into a new session and open it. */
+  private fork(cur: SessionRecord) {
+    new ForkModal(this.app, `${cur.name} (fork)`, async (name) => {
+      try {
+        const rec = await this.plugin.sessions.fork(cur, name);
+        new Notice(`Forked "${cur.name}" into "${rec.name}" (tmux: ${rec.tmux})`);
+        await this.plugin.openChat(rec);
+      } catch (e) {
+        new Notice(`Could not fork session: ${(e as Error).message}`);
+      }
+    }).open();
   }
 
   private renderEmpty() {
@@ -516,7 +532,7 @@ export class ChatView extends ItemView {
       case "assistant": {
         el.addClass("obsaude-msg", "is-assistant");
         const body = el.createDiv("obsaude-msg-body markdown-rendered");
-        MarkdownRenderer.render(this.app, item.text, body, "", this);
+        this.renderMarkdown(item.text, body);
         this.addCopyButton(el, item.text);
         return el;
       }
@@ -542,7 +558,7 @@ export class ChatView extends ItemView {
     if (pending) el.addClass("is-pending");
     const { text: body, paths } = splitAttachments(text);
     const bodyEl = el.createDiv("obsaude-msg-body markdown-rendered");
-    MarkdownRenderer.render(this.app, body, bodyEl, "", this);
+    this.renderMarkdown(body, bodyEl);
     if (paths.length || images.length) {
       const att = el.createDiv("obsaude-msg-attachments");
       for (const src of images) att.createEl("img", { attr: { src } });
@@ -621,6 +637,70 @@ export class ChatView extends ItemView {
       await navigator.clipboard.writeText(text);
       new Notice("Copied");
     });
+  }
+
+  /** Render markdown, then turn file paths that point into the vault into note links. */
+  private renderMarkdown(md: string, el: HTMLElement) {
+    MarkdownRenderer.render(this.app, md, el, "", this)
+      .then(() => this.linkifyPaths(el))
+      .catch(() => {});
+  }
+
+  private resolvePath(raw: string): string | null {
+    const vault = this.plugin.vaultPath;
+    return resolveVaultPath(raw, vault, this.session?.cwd ?? vault, (p) => !!this.app.vault.getFileByPath(p));
+  }
+
+  private makeLink(target: string, child: Node): HTMLAnchorElement {
+    const a = createEl("a", { cls: "internal-link obsaude-path-link", attr: { "data-href": target, href: target } });
+    a.appendChild(child);
+    return a;
+  }
+
+  /**
+   * Agents usually mention notes as paths (often relative to their own cwd, not the vault), not wikilinks.
+   * Make inline code, plain-text paths and path-style markdown links that resolve to vault files clickable.
+   */
+  private linkifyPaths(root: HTMLElement) {
+    // Markdown links: [x](agent/vault/Notes/a.md) renders as an unresolvable internal link; fix its target.
+    for (const a of Array.from(root.querySelectorAll("a"))) {
+      if (a.hasClass("obsaude-path-link")) continue;
+      const href = a.getAttribute("data-href") ?? a.getAttribute("href") ?? "";
+      if (a.hasClass("internal-link") && this.app.metadataCache.getFirstLinkpathDest(href, "")) continue;
+      const target = this.resolvePath(href);
+      if (!target) continue;
+      a.className = "internal-link obsaude-path-link";
+      a.setAttribute("data-href", target);
+      a.setAttribute("href", target);
+      a.removeAttribute("target");
+    }
+    // Inline code that is exactly a path.
+    for (const code of Array.from(root.querySelectorAll("code"))) {
+      if (code.closest("pre, a")) continue;
+      const target = this.resolvePath(code.textContent ?? "");
+      if (target) code.replaceWith(this.makeLink(target, code.cloneNode(true)));
+    }
+    // Paths in plain text.
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => ((n.parentElement?.closest("a, code, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)),
+    });
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    for (const node of nodes) {
+      const text = node.data;
+      let last = 0;
+      const frag = document.createDocumentFragment();
+      for (const m of text.matchAll(PATH_IN_TEXT)) {
+        const target = this.resolvePath(m[0]);
+        if (!target) continue;
+        const start = m.index ?? 0;
+        frag.append(text.slice(last, start), this.makeLink(target, document.createTextNode(m[0])));
+        last = start + m[0].length;
+      }
+      if (!last) continue;
+      frag.append(text.slice(last));
+      node.replaceWith(frag);
+    }
   }
 
   private vaultRelative(abs: string): string | null {

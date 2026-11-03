@@ -60,6 +60,8 @@ Requirements: `tmux` and `claude` installed and logged in. Optional: the [Obsidi
 | Resume | ▶ on a stopped session, ↺ on an archived one, or just send a message |
 | Adopt a session you started yourself | Import icon in the panel or *Obsaude: Adopt a running Claude session from tmux* (must run in tmux; sessions started outside the vault work too and are listed after the ones inside it) |
 | Interrupt Claude | ■ button in the chat header (sends Esc) |
+| Fork a session | Fork button in the chat header: name the new session, it starts with a copy of the conversation (`claude --resume <id> --fork-session`) |
+| Open notes Claude mentions | `[[wikilinks]]` and file paths that point into the vault (absolute, relative to the session's directory or to the vault, in text, `code` or markdown links) are clickable |
 
 ### First run
 
