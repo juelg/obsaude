@@ -42,6 +42,9 @@ export class ChatView extends ItemView {
   private terminalAuto = false;
   private lastPaneCheck = 0;
   private initialLoad = true;
+  /** Keep the message list pinned to the bottom (until the user scrolls up). */
+  private stick = true;
+  private resizeObserver: ResizeObserver | null = null;
   private ticking = false;
 
   private headerEl!: HTMLElement;
@@ -88,6 +91,7 @@ export class ChatView extends ItemView {
     this.rendered.clear();
     this.pending = [];
     this.initialLoad = true;
+    this.stick = true;
     this.terminalOpen = false;
     this.terminalAuto = false;
     if (this.messagesEl) {
@@ -96,6 +100,11 @@ export class ChatView extends ItemView {
     }
     // Update the tab title.
     (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
+  }
+
+  async onClose() {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
   }
 
   async onOpen() {
@@ -118,6 +127,7 @@ export class ChatView extends ItemView {
     root.addClass("obsaude-chat");
     this.headerEl = root.createDiv("obsaude-chat-header");
     this.messagesEl = root.createDiv("obsaude-messages");
+    this.watchScroll(this.messagesEl);
     this.messagesEl.on("click", "a.internal-link", (e, a) => {
       e.preventDefault();
       const href = a.getAttribute("data-href") || a.getAttribute("href") || "";
@@ -178,9 +188,9 @@ export class ChatView extends ItemView {
 
   /** Ask for a name, then fork the conversation into a new session and open it. */
   private fork(cur: SessionRecord) {
-    new ForkModal(this.app, `${cur.name} (fork)`, async (name) => {
+    new ForkModal(this.app, { name: `${cur.name} (fork)`, cwd: cur.cwd }, this.plugin.vaultPath, async ({ name, cwd }) => {
       try {
-        const rec = await this.plugin.sessions.fork(cur, name);
+        const rec = await this.plugin.sessions.fork(cur, name, cwd);
         new Notice(`Forked "${cur.name}" into "${rec.name}" (tmux: ${rec.tmux})`);
         await this.plugin.openChat(rec);
       } catch (e) {
@@ -329,6 +339,7 @@ export class ChatView extends ItemView {
     this.renderAttachments();
     const el = this.renderUser(this.messagesEl, message, [], true);
     this.pending.push({ text: message, el });
+    this.stick = true;
     this.scrollToBottom(true);
     try {
       await this.plugin.sessions.send(rec, message);
@@ -484,12 +495,30 @@ export class ChatView extends ItemView {
     if (force || this.isNearBottom()) this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
   }
 
+  /** Scroll to the bottom if pinned there. Content grows after insertion (async markdown, images). */
+  private keepBottom() {
+    if (this.stick && this.messagesEl) this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
+  }
+
+  /**
+   * Track whether the user is at the bottom, and re-pin when the content or the view changes size:
+   * markdown renders asynchronously, images load late, and a hidden tab has no height until shown.
+   */
+  private watchScroll(el: HTMLElement) {
+    el.addEventListener("scroll", () => {
+      if (el.clientHeight) this.stick = this.isNearBottom();
+    });
+    el.addEventListener("load", () => this.keepBottom(), true);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = new ResizeObserver(() => this.keepBottom());
+    this.resizeObserver.observe(el);
+  }
+
   private signature(item: ChatItem): string {
     return item.kind === "tool" ? `${item.result?.length ?? -1}:${item.isError}` : "";
   }
 
   private renderItems() {
-    const stick = this.isNearBottom() || this.initialLoad;
     if (this.model.items.length && this.messagesEl.querySelector(".obsaude-empty")) {
       this.messagesEl.querySelector(".obsaude-empty")?.remove();
     }
@@ -503,6 +532,7 @@ export class ChatView extends ItemView {
       else if (item.kind === "system") this.resolvePending(item.text, true);
       const el = this.renderItem(item);
       if (prev) {
+        this.resizeObserver?.unobserve(prev.el);
         prev.el.replaceWith(el);
       } else {
         // Keep optimistic (pending) user bubbles at the end.
@@ -511,8 +541,9 @@ export class ChatView extends ItemView {
         else this.messagesEl.appendChild(el);
       }
       this.rendered.set(item.uuid, { el, sig });
+      this.resizeObserver?.observe(el);
     }
-    if (stick) this.scrollToBottom(true);
+    this.keepBottom();
   }
 
   private resolvePending(text: string, exactOnly = false) {
@@ -642,7 +673,10 @@ export class ChatView extends ItemView {
   /** Render markdown, then turn file paths that point into the vault into note links. */
   private renderMarkdown(md: string, el: HTMLElement) {
     MarkdownRenderer.render(this.app, md, el, "", this)
-      .then(() => this.linkifyPaths(el))
+      .then(() => {
+        this.linkifyPaths(el);
+        this.keepBottom();
+      })
       .catch(() => {});
   }
 

@@ -1,5 +1,8 @@
 import { Events } from "obsidian";
 import { randomUUID } from "crypto";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { buildSystemPrompt } from "./prompt";
 import { shellQuote, splitArgs } from "./shell";
 import type { ObsaudeSettings } from "./settings";
@@ -173,17 +176,18 @@ export class SessionManager extends Events {
   }
 
   /**
-   * Fork a session's conversation into a new session (`claude --resume <id> --fork-session`).
-   * The fork runs in the original's working directory so Claude Code finds the transcript.
+   * Fork a session's conversation into a new session (`claude --resume <id> --fork-session`),
+   * started in `cwd` (default: the original's directory). Claude Code resumes across directories.
    */
-  async fork(src: SessionRecord, name: string): Promise<SessionRecord> {
+  async fork(src: SessionRecord, name: string, cwd?: string): Promise<SessionRecord> {
+    const dir = resolveDir(cwd?.trim() || src.cwd);
     await this.refresh();
     const display = name.trim() || `${src.name} (fork)`;
     const rec: SessionRecord = {
       id: randomUUID(),
       name: display,
       tmux: this.uniqueTmuxName(display),
-      cwd: src.cwd,
+      cwd: dir,
       createdAt: Date.now(),
       status: "active",
     };
@@ -322,4 +326,18 @@ export class SessionManager extends Events {
   async interrupt(rec: SessionRecord): Promise<void> {
     await this.sendKeys(rec, "Escape");
   }
+}
+
+/** Expand `~`, make absolute and check that `dir` is an existing directory. */
+export function resolveDir(dir: string): string {
+  const expanded = dir.replace(/^~(?=$|\/)/, os.homedir());
+  const abs = path.resolve(expanded);
+  let ok = false;
+  try {
+    ok = fs.statSync(abs).isDirectory();
+  } catch {
+    /* missing */
+  }
+  if (!ok) throw new Error(`Not a directory: ${abs}`);
+  return abs;
 }

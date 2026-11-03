@@ -53,14 +53,25 @@ export class NewSessionModal extends Modal {
   }
 }
 
-/** Ask for the name of a forked session. */
+export interface ForkResult {
+  name: string;
+  cwd: string;
+}
+
+/** Ask for the name and working directory of a forked session. */
 export class ForkModal extends Modal {
+  private name: string;
+  private cwd: string;
+
   constructor(
     app: App,
-    private name: string,
-    private onSubmit: (name: string) => void,
+    defaults: ForkResult,
+    private vaultPath: string,
+    private onSubmit: (r: ForkResult) => void,
   ) {
     super(app);
+    this.name = defaults.name;
+    this.cwd = defaults.cwd;
   }
 
   onOpen() {
@@ -71,21 +82,42 @@ export class ForkModal extends Modal {
     });
     const submit = () => {
       this.close();
-      this.onSubmit(this.name);
+      this.onSubmit({ name: this.name, cwd: this.cwd });
     };
-    new Setting(this.contentEl).setName("Name").addText((t) => {
-      t.setValue(this.name).onChange((v) => (this.name = v));
-      t.inputEl.addEventListener("keydown", (e) => {
+    const enterSubmits = (el: HTMLInputElement) =>
+      el.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           submit();
         }
       });
+    new Setting(this.contentEl).setName("Name").addText((t) => {
+      t.setValue(this.name).onChange((v) => (this.name = v));
+      enterSubmits(t.inputEl);
       setTimeout(() => {
         t.inputEl.focus();
         t.inputEl.select();
       }, 0);
     });
+    let dirInput: HTMLInputElement | null = null;
+    new Setting(this.contentEl)
+      .setName("Directory")
+      .setDesc("Working directory of the fork. Defaults to the original's.")
+      .addText((t) => {
+        dirInput = t.inputEl;
+        t.setValue(this.cwd).onChange((v) => (this.cwd = v));
+        t.inputEl.addClass("obsaude-wide-input");
+        enterSubmits(t.inputEl);
+      })
+      .addExtraButton((b) =>
+        b
+          .setIcon("vault")
+          .setTooltip("Use the vault root")
+          .onClick(() => {
+            this.cwd = this.vaultPath;
+            if (dirInput) dirInput.value = this.vaultPath;
+          }),
+      );
     new Setting(this.contentEl).addButton((b) => b.setButtonText("Fork").setCta().onClick(submit));
   }
 

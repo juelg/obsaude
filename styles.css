@@ -2,6 +2,7 @@
 .obsaude-row-actions { display: flex; gap: 2px; align-items: center; flex-shrink: 0; }
 .obsaude-empty { color: var(--text-muted); padding: var(--size-4-4) var(--size-4-2); display: flex; flex-direction: column; gap: var(--size-4-2); align-items: flex-start; }
 .obsaude-wide-textarea { width: 100%; min-width: 300px; }
+.obsaude-wide-input { width: 100%; min-width: 260px; }
 .obsaude-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-m); background: var(--background-modifier-hover); font-size: var(--font-ui-smaller); cursor: pointer; max-width: 220px; }
 .obsaude-chip span:not(.obsaude-chip-x) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obsaude-chip img { height: 28px; width: 28px; object-fit: cover; border-radius: var(--radius-s); }

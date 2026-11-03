@@ -9,3 +9,10 @@ describe("classifyPane", () => {
   it("detects ready prompt", () => expect(classifyPane("──────\n❯ \n──────\n  ⏵⏵ bypass permissions on")).toBe("ready"));
   it("unknown while booting", () => expect(classifyPane("")).toBe("unknown"));
 });
+
+describe("resolveDir", async () => {
+  const os = await import("os");
+  const { resolveDir } = await import("./sessions");
+  it("expands ~ and accepts existing directories", () => expect(resolveDir("~")).toBe(os.homedir()));
+  it("rejects missing directories", () => expect(() => resolveDir("/definitely/not/here")).toThrow(/Not a directory/));
+});
