@@ -287,6 +287,16 @@ export class SessionManager extends Events {
     await this.tmux.sendKeys(this.target(rec), ...keys);
   }
 
+  /** Type text into the pane as keystrokes, without pressing Enter (terminal panel input). */
+  async typeLiteral(rec: SessionRecord, text: string): Promise<void> {
+    await this.tmux.typeText(this.target(rec), text, false);
+  }
+
+  /** Paste text into the pane with bracketed paste, without pressing Enter. */
+  async pasteText(rec: SessionRecord, text: string): Promise<void> {
+    await this.tmux.sendText(this.target(rec), text, false);
+  }
+
   async capture(rec: SessionRecord): Promise<string> {
     return this.tmux.capturePane(this.target(rec));
   }

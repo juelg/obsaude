@@ -9,6 +9,7 @@ import {
   WorkspaceLeaf,
 } from "obsidian";
 import type ObsaudePlugin from "../main";
+import { coalesce, keyToTmux, TmuxInput } from "../keys";
 import { splitAttachments, withAttachments } from "../prompt";
 import type { PaneState, SessionRecord } from "../sessions";
 import { ChatItem, JsonlTailer, TranscriptModel } from "../transcript";
@@ -47,6 +48,10 @@ export class ChatView extends ItemView {
   private statusEl!: HTMLElement;
   private terminalEl!: HTMLElement;
   private terminalPre!: HTMLElement;
+  /** Serialises terminal input so keystrokes reach tmux in order. */
+  private terminalInput: Promise<unknown> = Promise.resolve();
+  private terminalQueue: TmuxInput[] = [];
+  private terminalRefreshTimer = 0;
   private attachEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
 
@@ -336,7 +341,7 @@ export class ChatView extends ItemView {
 
   private buildTerminal() {
     const bar = this.terminalEl.createDiv("obsaude-terminal-bar");
-    bar.createSpan({ cls: "obsaude-terminal-title", text: "Terminal" });
+    bar.createSpan({ cls: "obsaude-terminal-title", text: "Terminal · click to type" });
     const keys: [string, string][] = [
       ["↑", "Up"],
       ["↓", "Down"],
@@ -359,7 +364,56 @@ export class ChatView extends ItemView {
         setTimeout(() => this.refreshTerminal(), 250);
       });
     }
-    this.terminalPre = this.terminalEl.createEl("pre", { cls: "obsaude-terminal-pre" });
+    this.terminalPre = this.terminalEl.createEl("pre", { cls: "obsaude-terminal-pre", attr: { tabindex: "0" } });
+    this.terminalPre.addEventListener("keydown", (e) => this.onTerminalKey(e));
+    this.terminalPre.addEventListener("paste", (e) => {
+      const text = e.clipboardData?.getData("text/plain");
+      const rec = this.session;
+      if (!text || !rec) return;
+      e.preventDefault();
+      this.terminalInput = this.terminalInput
+        .then(() => this.plugin.sessions.pasteText(rec, text))
+        .catch((err) => new Notice(String((err as Error).message)))
+        .then(() => this.refreshTerminalSoon());
+    });
+  }
+
+  /** Forward a key press in the focused terminal panel to the tmux pane. */
+  private onTerminalKey(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    // Ctrl+C with text selected copies, like in a terminal emulator; without a selection it is sent.
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "c" && (window.getSelection()?.toString() ?? "") !== "") return;
+    // Ctrl+V / Ctrl+Shift+V paste through the paste event.
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "v") return;
+    const input = keyToTmux(e);
+    if (!input) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.terminalQueue.push(input);
+    this.flushTerminalQueue();
+  }
+
+  /** Send queued keystrokes in order, merging bursts of typing into single tmux calls. */
+  private flushTerminalQueue() {
+    this.terminalInput = this.terminalInput.then(async () => {
+      const rec = this.session;
+      const batch = coalesce(this.terminalQueue.splice(0));
+      if (!rec || !batch.length) return;
+      try {
+        for (const item of batch) {
+          if ("literal" in item) await this.plugin.sessions.typeLiteral(rec, item.literal);
+          else await this.plugin.sessions.sendKeys(rec, item.key);
+        }
+      } catch (err) {
+        new Notice(String((err as Error).message));
+      }
+      this.refreshTerminalSoon();
+    });
+  }
+
+  private refreshTerminalSoon() {
+    if (this.terminalRefreshTimer) window.clearTimeout(this.terminalRefreshTimer);
+    this.terminalRefreshTimer = window.setTimeout(() => this.refreshTerminal(), 120);
   }
 
   private renderTerminalVisibility() {
