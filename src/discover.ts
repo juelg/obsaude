@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { inFlatpak } from "./host";
 
 /** A Claude Code process found running in tmux. */
 export interface RunningClaude {
@@ -14,6 +15,9 @@ export interface RunningClaude {
 }
 
 function alive(pid: number): boolean {
+  // A Flatpak sandbox has its own PID namespace, so host PIDs can't be checked; callers still
+  // require the tmux session to exist.
+  if (inFlatpak()) return true;
   try {
     process.kill(pid, 0);
     return true;
