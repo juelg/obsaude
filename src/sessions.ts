@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { buildSystemPrompt } from "./prompt";
 import { shellQuote, splitArgs } from "./shell";
 import type { ObsaudeSettings } from "./settings";
+import { hostLoginShell } from "./host";
 import { Tmux } from "./tmux";
 import { findRunningClaude, RunningClaude } from "./discover";
 import { claudeConfigDir, findTranscript } from "./transcript";
@@ -125,11 +126,11 @@ export class SessionManager extends Events {
     return n;
   }
 
-  /** Build the argv tmux runs: `<shell> -ilc 'exec claude ...'`. */
-  private launchArgv(claudeArgs: string[]): string[] {
+  /** Build the argv tmux runs: `<shell> -ilc 'exec claude ...'` (shell defaults to the login shell). */
+  private async launchArgv(claudeArgs: string[]): Promise<string[]> {
     const s = this.host.settings;
     const cmd = [s.claudeCommand.trim() || "claude", ...claudeArgs.map(shellQuote)].join(" ");
-    const shell = s.shell.trim();
+    const shell = s.shell.trim() || (await hostLoginShell());
     if (!shell) return ["/bin/sh", "-c", `exec ${cmd}`];
     return [shell, "-ilc", `exec ${cmd}`];
   }
@@ -158,7 +159,7 @@ export class SessionManager extends Events {
     };
     const args = ["--session-id", rec.id, "--name", display, ...this.commonArgs()];
     if (initialPrompt?.trim()) args.push("--", initialPrompt);
-    await this.tmux.newSession(rec.tmux, rec.cwd, this.launchArgv(args));
+    await this.tmux.newSession(rec.tmux, rec.cwd, await this.launchArgv(args));
     this.sessions.push(rec);
     this.alive.add(rec.tmux);
     await this.host.persist();
@@ -207,7 +208,7 @@ export class SessionManager extends Events {
     }
     if (this.alive.has(rec.tmux)) rec.tmux = this.uniqueTmuxName(rec.name);
     delete rec.pane;
-    await this.tmux.newSession(rec.tmux, rec.cwd, this.launchArgv(["--resume", rec.id, ...this.commonArgs()]));
+    await this.tmux.newSession(rec.tmux, rec.cwd, await this.launchArgv(["--resume", rec.id, ...this.commonArgs()]));
     this.alive.add(rec.tmux);
     await this.host.persist();
     this.trigger("changed");

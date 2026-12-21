@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import { inFlatpak } from "./host";
 import type ObsaudePlugin from "./main";
 
 export type PermissionMode = "default" | "acceptEdits" | "bypassPermissions" | "plan";
@@ -8,7 +9,7 @@ export interface ObsaudeSettings {
   tmuxPath: string;
   /** Command used to launch Claude Code inside the tmux pane. */
   claudeCommand: string;
-  /** Shell used to launch the claude command (login + interactive, so PATH is set up). */
+  /** Shell used to launch the claude command (login + interactive, so PATH is set up). Empty = the login shell. */
   shell: string;
   /** Prefix for tmux session names created by the plugin. */
   tmuxPrefix: string;
@@ -40,7 +41,8 @@ export interface ObsaudeSettings {
 export const DEFAULT_SETTINGS: ObsaudeSettings = {
   tmuxPath: "tmux",
   claudeCommand: "claude",
-  shell: process.env.SHELL || "/bin/bash",
+  // Inside Flatpak $SHELL is the sandbox's /bin/sh, so default to the host login shell instead.
+  shell: inFlatpak() ? "" : process.env.SHELL || "/bin/bash",
   tmuxPrefix: "obsaude",
   claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || "",
   permissionMode: "bypassPermissions",
@@ -94,7 +96,7 @@ export class ObsaudeSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Processes").setHeading();
     text("tmux binary", "Path to tmux. Use an absolute path if Obsidian cannot find it (e.g. /opt/homebrew/bin/tmux).", "tmuxPath", "tmux");
     text("Claude command", "Command that starts Claude Code. Runs through your login shell, so PATH from your shell profile applies.", "claudeCommand", "claude");
-    text("Shell", "Shell used to launch Claude inside tmux (started as login + interactive).", "shell", "/bin/zsh");
+    text("Shell", "Shell used to launch Claude inside tmux (started as login + interactive). Leave empty to use your login shell.", "shell", "/bin/zsh");
     text("tmux session prefix", "Sessions are named <prefix>-<name>.", "tmuxPrefix", "obsaude");
     text("Claude config dir", "Where Claude Code stores transcripts. Leave empty for ~/.claude.", "claudeConfigDir", "~/.claude");
 
