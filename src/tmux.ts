@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { explainSandboxFailure, hostCommand } from "./host";
 
 /** Directories GUI apps (esp. on macOS) often miss in PATH. */
 const EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/home/linuxbrew/.linuxbrew/bin"];
@@ -25,7 +26,8 @@ export class Tmux {
     return new Promise((resolve, reject) => {
       let child;
       try {
-        child = spawn(this.binary, args, { env: env() });
+        const [cmd, argv] = hostCommand(this.binary, args);
+        child = spawn(cmd, argv, { env: env() });
       } catch (e) {
         reject(e);
         return;
@@ -34,10 +36,13 @@ export class Tmux {
       let stderr = "";
       child.stdout.on("data", (d) => (stdout += d));
       child.stderr.on("data", (d) => (stderr += d));
-      child.on("error", (e) => reject(new TmuxError(`tmux: ${e.message}`, null, stderr)));
+      child.on("error", (e) => {
+        const msg = `tmux: ${e.message}`;
+        reject(new TmuxError(explainSandboxFailure(msg) ?? msg, null, stderr));
+      });
       child.on("close", (code) => {
         if (code === 0) resolve(stdout);
-        else reject(new TmuxError(`tmux ${args[0]} failed: ${stderr.trim() || code}`, code, stderr));
+        else reject(new TmuxError(explainSandboxFailure(stderr) ?? `tmux ${args[0]} failed: ${stderr.trim() || code}`, code, stderr));
       });
       if (input !== undefined) child.stdin.end(input);
       else child.stdin.end();
