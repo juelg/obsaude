@@ -3,7 +3,8 @@ import { randomUUID } from "crypto";
 import { buildSystemPrompt } from "./prompt";
 import { shellQuote, splitArgs } from "./shell";
 import type { ObsaudeSettings } from "./settings";
-import { hostLoginShell } from "./host";
+import { execHost, hostLoginShell } from "./host";
+import { BUILTIN_COMMANDS, mergeCommands, parseInitCommands, SlashCommand } from "./slash";
 import { Tmux } from "./tmux";
 import { findRunningClaude, RunningClaude } from "./discover";
 import { claudeConfigDir, findTranscript } from "./transcript";
@@ -124,6 +125,31 @@ export class SessionManager extends Events {
     let n = base;
     for (let i = 2; taken.has(n); i++) n = `${base}-${i}`;
     return n;
+  }
+
+  private slashCache: { at: number; list: Promise<SlashCommand[]> } | null = null;
+
+  /**
+   * Slash commands for composer suggestions: the interactive built-ins plus everything Claude Code
+   * reports at startup for the vault (skills, plugins, custom commands). The report comes from a
+   * `claude -p` run of the local /cost command, which makes no model request and saves no session.
+   * Cached for 10 minutes; falls back to the built-ins if the run fails.
+   */
+  slashCommands(): Promise<SlashCommand[]> {
+    if (this.slashCache && Date.now() - this.slashCache.at < 10 * 60_000) return this.slashCache.list;
+    const list = (async () => {
+      try {
+        const argv = await this.launchArgv(["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "/cost"]);
+        // launchArgv ends in "exec claude …": run it in the vault and without stdin.
+        argv[argv.length - 1] = `cd ${shellQuote(this.host.vaultPath)} && ${argv[argv.length - 1]} </dev/null`;
+        return mergeCommands(BUILTIN_COMMANDS, parseInitCommands(await execHost(argv[0], argv.slice(1), 60_000)));
+      } catch {
+        this.slashCache = null;
+        return BUILTIN_COMMANDS;
+      }
+    })();
+    this.slashCache = { at: Date.now(), list };
+    return list;
   }
 
   /** Build the argv tmux runs: `<shell> -ilc 'exec claude ...'` (shell defaults to the login shell). */

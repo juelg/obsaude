@@ -39,10 +39,10 @@ export function explainSandboxFailure(errorText: string, flatpak = inFlatpak()):
 }
 
 /** Run a short command on the host and return its stdout. */
-export function execHost(binary: string, args: string[]): Promise<string> {
+export function execHost(binary: string, args: string[], timeoutMs = 10_000): Promise<string> {
   const [cmd, argv] = hostCommand(binary, args);
   return new Promise((resolve, reject) => {
-    execFile(cmd, argv, { timeout: 10_000 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    execFile(cmd, argv, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
 

@@ -78,6 +78,7 @@ The **Snap** build is published with classic confinement. It isn't sandboxed and
 | Resume | ▶ on a stopped session, ↺ on an archived one, or just send a message |
 | Adopt a session you started yourself | Import icon in the panel or *Obsaude: Adopt a running Claude session from tmux* (session must run in tmux with its cwd inside the vault) |
 | Interrupt Claude | ■ button in the chat header (sends Esc) |
+| Slash commands | Type `/` in the chat box for suggestions (built-ins plus your skills, plugins and custom commands); ↑/↓ to choose, Tab or Enter to complete, Enter again to send. Commands that open a picker (e.g. `/model` without a name) are answered in the terminal panel. Note: `/model <name>` also saves that model as your default for new sessions. |
 
 ### First run
 

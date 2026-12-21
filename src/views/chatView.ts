@@ -11,6 +11,7 @@ import {
 import type ObsaudePlugin from "../main";
 import { coalesce, keyToTmux, TmuxInput } from "../keys";
 import { splitAttachments, withAttachments } from "../prompt";
+import { BUILTIN_COMMANDS, filterCommands, SlashCommand, slashQuery } from "../slash";
 import type { PaneState, SessionRecord } from "../sessions";
 import { ChatItem, JsonlTailer, TranscriptModel } from "../transcript";
 
@@ -54,6 +55,12 @@ export class ChatView extends ItemView {
   private terminalRefreshTimer = 0;
   private attachEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
+  private suggestEl!: HTMLElement;
+  /** Known slash commands (built-ins until Claude Code's own list has loaded). */
+  private slashList: SlashCommand[] = BUILTIN_COMMANDS;
+  private slashLoading = false;
+  private suggestions: SlashCommand[] = [];
+  private suggestIndex = 0;
 
   constructor(leaf: WorkspaceLeaf, private plugin: ObsaudePlugin) {
     super(leaf);
@@ -193,12 +200,16 @@ export class ChatView extends ItemView {
 
   private buildComposer(el: HTMLElement) {
     this.attachEl = el.createDiv("obsaude-attachments");
+    this.suggestEl = el.createDiv("obsaude-suggest");
     const row = el.createDiv("obsaude-input-row");
     this.inputEl = row.createEl("textarea", {
       cls: "obsaude-input",
       attr: { placeholder: "Message Claude…  (Enter to send, Shift+Enter for newline, paste/drop images)", rows: "3" },
     });
+    this.inputEl.addEventListener("input", () => this.updateSuggestions());
+    this.inputEl.addEventListener("blur", () => window.setTimeout(() => this.closeSuggestions(), 150));
     this.inputEl.addEventListener("keydown", (e) => {
+      if (this.suggestions.length && this.onSuggestKey(e)) return;
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         this.send();
@@ -314,6 +325,7 @@ export class ChatView extends ItemView {
     if (!raw.trim() && !this.attachments.length) return;
     const message = withAttachments(raw.trim() || "See attached.", this.attachments.map((a) => this.plugin.absPath(a.path)));
     this.inputEl.value = "";
+    this.closeSuggestions();
     this.attachments = [];
     this.renderAttachments();
     const el = this.renderUser(this.messagesEl, message, [], true);
@@ -325,6 +337,89 @@ export class ChatView extends ItemView {
       el.addClass("is-error");
       new Notice(`Sending failed: ${(e as Error).message}`);
     }
+  }
+
+  // ---------------------------------------------------------------- slash command suggestions
+
+  private updateSuggestions() {
+    const q = slashQuery(this.inputEl.value, this.inputEl.selectionStart ?? -1);
+    if (q === null) return this.closeSuggestions();
+    if (!this.slashLoading) {
+      this.slashLoading = true;
+      this.plugin.sessions.slashCommands().then((list) => {
+        this.slashList = list;
+        this.slashLoading = false;
+        if (this.suggestions.length) this.updateSuggestions();
+      });
+    }
+    const prev = this.suggestions[this.suggestIndex]?.name;
+    this.suggestions = filterCommands(this.slashList, q);
+    const keep = this.suggestions.findIndex((c) => c.name === prev);
+    this.suggestIndex = keep >= 0 ? keep : 0;
+    this.renderSuggestions();
+  }
+
+  private renderSuggestions() {
+    this.suggestEl.empty();
+    this.suggestEl.toggleClass("is-open", this.suggestions.length > 0);
+    this.suggestions.forEach((c, i) => {
+      const item = this.suggestEl.createDiv({ cls: "obsaude-suggest-item" + (i === this.suggestIndex ? " is-selected" : "") });
+      item.createSpan({ cls: "obsaude-suggest-name", text: "/" + c.name });
+      if (c.description) item.createSpan({ cls: "obsaude-suggest-desc", text: c.description });
+      // mousedown, not click: keep focus in the textarea.
+      item.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        this.completeSuggestion(c);
+      });
+    });
+    this.suggestEl.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+  }
+
+  private closeSuggestions() {
+    if (!this.suggestions.length) return;
+    this.suggestions = [];
+    this.renderSuggestions();
+  }
+
+  private completeSuggestion(c: SlashCommand) {
+    this.inputEl.value = `/${c.name} `;
+    this.inputEl.setSelectionRange(this.inputEl.value.length, this.inputEl.value.length);
+    this.closeSuggestions();
+    this.inputEl.focus();
+  }
+
+  /** Keyboard handling while suggestions are shown. Returns true if the key was handled. */
+  private onSuggestKey(e: KeyboardEvent): boolean {
+    if (e.isComposing) return false;
+    const n = this.suggestions.length;
+    const current = this.suggestions[this.suggestIndex];
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        this.suggestIndex = (this.suggestIndex + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        this.renderSuggestions();
+        break;
+      case "Tab":
+        this.completeSuggestion(current);
+        break;
+      case "Enter":
+        if (e.shiftKey) return false;
+        // Typed in full already: close and let Enter send it.
+        if (this.inputEl.value.trim() === "/" + current.name) {
+          this.closeSuggestions();
+          return false;
+        }
+        this.completeSuggestion(current);
+        break;
+      case "Escape":
+        this.closeSuggestions();
+        break;
+      default:
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
   }
 
   private async resume() {
