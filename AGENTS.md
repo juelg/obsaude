@@ -38,6 +38,7 @@ Obsidian plugin ──spawn tmux──▶ tmux session "obsaude-<name>" ──�
 | `src/main.ts` | Plugin entry: commands, editor context menu, view registration, `openChat`, archive export, artifact auto-open (`vault.on("create")`, registered after layout-ready) |
 | `src/sessions.ts` | `SessionManager`: create / resume / archive / remove / adopt / send / pane state. Emits `"changed"` |
 | `src/tmux.ts` | tmux CLI wrapper. Methods take a **target** (`=name:` or a pane id such as `%3`) |
+| `src/host.ts` | Flatpak detection; routes host commands through `flatpak-spawn --host`; login-shell lookup |
 | `src/transcript.ts` | `JsonlTailer` (incremental reads) and `TranscriptModel` (entries → `ChatItem[]`, turn state, AI title) |
 | `src/discover.ts` | Finds running Claude processes via `<config>/sessions/<pid>.json`, used by "adopt" |
 | `src/prompt.ts` | System prompt, attachment block, selection request format |
@@ -145,6 +146,7 @@ It also polyfilled Obsidian's DOM helpers (`createDiv`, `createEl`, `empty`, `se
 ## Known gaps and ideas
 
 - Tested in real Obsidian only with the default theme, on macOS. Other themes and Linux haven't been tried.
+- Flatpak Obsidian: the sandbox has its own `/usr`, `/tmp` and PID namespace. tmux runs via `flatpak-spawn --host` (needs `--talk-name=org.freedesktop.Flatpak`), the shell defaults to the host login shell, and adopt skips the PID liveness check. The host commands were checked from inside the sandbox; the full plugin hasn't been run in Flatpak Obsidian yet.
 - The Obsidian CLI command name defaults to `obsidian`. Its availability isn't checked.
 - Adopted sessions don't get the Obsaude system prompt.
 - Busy detection mixes transcript `stop_reason` with pane scraping. Messages queued while Claude is busy may briefly show as pending.

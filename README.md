@@ -47,6 +47,24 @@ cp main.js manifest.json styles.css "<vault>/.obsidian/plugins/obsaude/"
 
 Requirements: `tmux` and `claude` installed and logged in. Optional: the [Obsidian CLI](https://help.obsidian.md/cli) enabled in Obsidian's settings.
 
+### Flatpak and Snap (Linux)
+
+The **Flatpak** build of Obsidian (Flathub, `md.obsidian.Obsidian`) runs in a sandbox with its own `/usr`, `/tmp` and process list. It can't see the `tmux` and `claude` installed on your system, so starting a session fails with `spawn tmux ENOENT`.
+
+Obsaude detects Flatpak and runs tmux on the host through `flatpak-spawn --host`. Flatpak only allows that once you grant the permission:
+
+```sh
+flatpak override --user --talk-name=org.freedesktop.Flatpak md.obsidian.Obsidian
+```
+
+Then restart Obsidian. Undo it with `flatpak override --user --reset md.obsidian.Obsidian`.
+
+> ⚠️ This permission lets Obsidian, and **every plugin in the vault**, run any command on your machine as you. The Flatpak already gives Obsidian access to your home folder, but this still removes most of what the sandbox protected. If you don't want that, use the `.deb`, AppImage or Snap build instead.
+
+Inside Flatpak, `$SHELL` is the sandbox's `/bin/sh`, so the *Shell* setting defaults to empty. Empty means your login shell, which Obsaude looks up on the host. If you set the shell setting to `/bin/sh` earlier, clear it.
+
+The **Snap** build is published with classic confinement. It isn't sandboxed and needs no extra setup.
+
 ## Usage
 
 | What | How |
@@ -71,7 +89,7 @@ On a machine where Claude Code has not been used in the vault before, it asks wh
 | --- | --- | --- |
 | tmux binary | `tmux` | Use an absolute path if Obsidian can't find it (macOS GUI apps often lack Homebrew's PATH; `/opt/homebrew/bin` and `/usr/local/bin` are added automatically). |
 | Claude command | `claude` | Runs through your login shell. |
-| Shell | `$SHELL` | Started as `-ilc`. |
+| Shell | `$SHELL` (empty in Flatpak) | Started as `-ilc`. Empty uses your login shell. |
 | Permission mode | `bypassPermissions` | Sessions run unattended; other modes work, answer prompts in the terminal panel. |
 | Model / extra arguments | – | Passed to `claude`. |
 | Artifact folder | `Claude` | Where artifact notes go; new notes there open automatically. |
@@ -99,6 +117,7 @@ Source layout:
 | `src/main.ts` | Plugin entry: commands, context menu, view registration, archive export, artifact auto-open |
 | `src/sessions.ts` | Session manager: create/resume/archive/adopt, sending, pane state detection |
 | `src/tmux.ts` | tmux CLI wrapper |
+| `src/host.ts` | Runs commands on the host (`flatpak-spawn --host` inside Flatpak) |
 | `src/transcript.ts` | JSONL transcript tailer and chat model |
 | `src/discover.ts` | Finds Claude Code processes running in tmux |
 | `src/prompt.ts` | System prompt and message formatting (attachments, selections) |
