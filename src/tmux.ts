@@ -104,7 +104,7 @@ export class Tmux {
 
   /** Type text literally (as keystrokes, not a paste), optionally pressing Enter. */
   async typeText(target: string, text: string, submit = true): Promise<void> {
-    await this.run(["send-keys", "-t", target, "-l", text]);
+    await this.run(["send-keys", "-t", target, "-l", "--", text]);
     if (submit) {
       await sleep(150);
       await this.sendKeys(target, "Enter");
