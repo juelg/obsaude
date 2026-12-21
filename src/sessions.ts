@@ -35,7 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Classify a captured pane (exported for tests). */
 export function classifyPane(text: string): PaneState {
-  if (/Enter to confirm|Press Enter to continue|Do you want to proceed\?|Esc to cancel/.test(text)) return "dialog";
+  if (/Enter to confirm|Press Enter to continue|Do you want to proceed\?|Esc to cancel/i.test(text)) return "dialog";
   if (/esc to interrupt/i.test(text)) return "busy";
   if (/^\s*❯/m.test(text)) return "ready";
   return "unknown";
