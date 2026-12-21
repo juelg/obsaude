@@ -2,7 +2,7 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import { inFlatpak } from "./host";
 import type ObsaudePlugin from "./main";
 
-export type PermissionMode = "default" | "acceptEdits" | "bypassPermissions" | "plan";
+export type PermissionMode = "default" | "auto" | "acceptEdits" | "bypassPermissions" | "plan";
 
 export interface ObsaudeSettings {
   /** Absolute path or name of the tmux binary. */
@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: ObsaudeSettings = {
   shell: inFlatpak() ? "" : process.env.SHELL || "/bin/bash",
   tmuxPrefix: "obsaude",
   claudeConfigDir: process.env.CLAUDE_CONFIG_DIR || "",
-  permissionMode: "bypassPermissions",
+  permissionMode: "auto",
   model: "",
   extraArgs: "",
   artifactFolder: "Claude",
@@ -107,8 +107,9 @@ export class ObsaudeSettingTab extends PluginSettingTab {
       .addDropdown((d) =>
         d
           .addOptions({
-            bypassPermissions: "bypassPermissions (no prompts)",
+            auto: "auto (a classifier approves safe actions)",
             acceptEdits: "acceptEdits",
+            bypassPermissions: "bypassPermissions (no prompts at all)",
             default: "default",
             plan: "plan",
           })

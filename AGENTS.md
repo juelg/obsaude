@@ -12,7 +12,7 @@ Obsaude is an Obsidian plugin (desktop only) that drives Claude Code sessions ru
 6. Repo `juelg/obsaude`, **atomic commits**.
 
 Decisions the user made (don't change them without asking):
-- Default permission mode is `bypassPermissions`.
+- Default permission mode is `auto` (was `bypassPermissions` until 2026-12-21).
 - Archiving exports a transcript note.
 - The artifact folder is `Claude/`.
 

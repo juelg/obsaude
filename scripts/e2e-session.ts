@@ -64,7 +64,7 @@ function redPng(): Buffer {
     const st = await mgr.paneState(rec);
     if (st === "ready") break;
     if (st === "dialog") {
-      // Trust-folder and bypass-permissions dialogs default to "No": choose the second option.
+      // Trust-folder (and, with bypassPermissions, the bypass warning) dialogs default to "No": choose the second option.
       await mgr.sendKeys(rec, "Down", "Enter");
       await sleep(1500);
       continue;

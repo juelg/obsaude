@@ -81,7 +81,7 @@ The **Snap** build is published with classic confinement. It isn't sandboxed and
 
 ### First run
 
-On a machine where Claude Code has not been used in the vault before, it asks whether you trust the folder. With the default *bypassPermissions* mode it also shows a one-time warning. Both appear in the chat's terminal panel: use ↓ and Enter to accept. Any `tmux attach` works too.
+On a machine where Claude Code has not been used in the vault before, it asks whether you trust the folder. With *bypassPermissions* it also shows a one-time warning. These dialogs appear in the chat's terminal panel: use ↓ and Enter to accept. Any `tmux attach` works too.
 
 ## Settings
 
@@ -90,7 +90,7 @@ On a machine where Claude Code has not been used in the vault before, it asks wh
 | tmux binary | `tmux` | Use an absolute path if Obsidian can't find it (macOS GUI apps often lack Homebrew's PATH; `/opt/homebrew/bin` and `/usr/local/bin` are added automatically). |
 | Claude command | `claude` | Runs through your login shell. |
 | Shell | `$SHELL` (empty in Flatpak) | Started as `-ilc`. Empty uses your login shell. |
-| Permission mode | `bypassPermissions` | Sessions run unattended; other modes work, answer prompts in the terminal panel. |
+| Permission mode | `auto` | Claude Code's auto mode: safe actions run without asking, risky ones are blocked or prompted. Answer prompts in the terminal panel. `bypassPermissions` skips all prompts. |
 | Model / extra arguments | – | Passed to `claude`. |
 | Artifact folder | `Claude` | Where artifact notes go; new notes there open automatically. |
 | Attachment folder | `Claude/attachments` | |
