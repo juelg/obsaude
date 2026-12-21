@@ -47,7 +47,7 @@ cp main.js manifest.json styles.css "<vault>/.obsidian/plugins/obsaude/"
 
 Requirements: `tmux` and `claude` installed and logged in. Optional: the [Obsidian CLI](https://help.obsidian.md/cli) enabled in Obsidian's settings.
 
-### Flatpak and Snap (Linux)
+### Flatpak (Linux)
 
 The **Flatpak** build of Obsidian (Flathub, `md.obsidian.Obsidian`) runs in a sandbox with its own `/usr`, `/tmp` and process list. It can't see the `tmux` and `claude` installed on your system, so starting a session fails with `spawn tmux ENOENT`.
 
